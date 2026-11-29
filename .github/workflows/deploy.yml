@@ -27,7 +27,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Pull requests used to fail here: wrangler exits when CLOUDFLARE_API_TOKEN
+      # is unset, and this repo no longer publishes previews to Cloudflare Pages.
+      # The build above still runs on every PR. Push to main keeps the old publish
+      # until PR #6 (delete this workflow) or PR #7 (Cloud Run) lands.
       - name: Publish to Cloudflare Pages
+        if: github.event_name == 'push'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
