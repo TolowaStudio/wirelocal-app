@@ -16,11 +16,18 @@ jobs:
         with:
           persist-credentials: false
 
-      # Keep in step with the Dockerfile's build image.
+      # Keep in step with the Dockerfile's build image; the next step fails if they drift.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
+      - name: Check the Dockerfile builds on the same Node major
+        run: |
+          want=$(node -p 'process.versions.node.split(".")[0]')
+          got=$(sed -n 's/^FROM node:\([0-9]*\).*/\1/p' Dockerfile | head -1)
+          echo "CI Node $want, Dockerfile node:$got"
+          [ "$want" = "$got" ]
 
       - run: npm ci
 
