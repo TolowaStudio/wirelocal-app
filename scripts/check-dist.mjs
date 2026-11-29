@@ -12,6 +12,17 @@ if (!index.includes('sitemap-0.xml')) fail.push('sitemap-index.xml does not list
 for (const p of ['https://wirelocal.app/', 'https://wirelocal.app/privacy/', 'https://wirelocal.app/terms/'])
   if (!child.includes(`<loc>${p}</loc>`)) fail.push(`sitemap missing ${p}`);
 
+const homeHtml = existsSync('dist/index.html') ? readFileSync('dist/index.html', 'utf8') : '';
+if (!homeHtml) fail.push('dist/index.html missing');
+else {
+  if (!/<meta\s+property="og:image"\s+content="[^"]*og-image\.png"/i.test(homeHtml))
+    fail.push('dist/index.html: missing og:image meta pointing at og-image.png');
+  if (!/<link\s+rel="icon"[^>]*href="\/favicon\.ico"/i.test(homeHtml))
+    fail.push('dist/index.html: missing favicon.ico link in head');
+  if (!/<link\s+rel="icon"[^>]*href="\/favicon\.png"/i.test(homeHtml))
+    fail.push('dist/index.html: missing favicon.png link in head');
+}
+
 const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
 for (const f of walk('src')) {
   const t = readFileSync(f, 'utf8');
@@ -26,10 +37,8 @@ for (const page of ['privacy', 'terms']) {
   const html = existsSync(distPath) ? readFileSync(distPath, 'utf8') : '';
   if (src.includes('May 17, 2025') || html.includes('May 17, 2025'))
     fail.push(`${srcPath}: still contains "May 17, 2025"`);
-  const hasLastUpdatedLabel = /Last updated:\s*\S+/.test(src);
   const hasNonEmptyVar = /const\s+lastUpdated\s*=\s*['"][^'"]+['"]/.test(src);
-  if (!hasLastUpdatedLabel || (src.includes('{lastUpdated}') && !hasNonEmptyVar))
-    fail.push(`${srcPath}: missing "Last updated" value`);
+  if (!hasNonEmptyVar) fail.push(`${srcPath}: missing non-empty lastUpdated constant`);
   if (!/Last updated:\s*[^<\s][^<]*/.test(html))
     fail.push(`${distPath}: missing rendered "Last updated" value`);
 }
