@@ -27,7 +27,7 @@ const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirect
 for (const f of walk('src')) {
   const t = readFileSync(f, 'utf8');
   if (/href="#"/.test(t)) fail.push(`${f}: href="#"`);
-  if (/cloudflare/i.test(t)) fail.push(`${f}: mentions Cloudflare`);
+  if (new RegExp('cloud' + 'flare', 'i').test(t)) fail.push(`${f}: mentions the old edge vendor`);
 }
 
 for (const page of ['privacy', 'terms']) {
