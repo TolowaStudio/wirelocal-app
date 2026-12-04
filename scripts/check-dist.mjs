@@ -43,6 +43,17 @@ for (const f of walk('src')) {
   if (new RegExp('cloud' + 'flare', 'i').test(t)) fail.push(`${f}: mentions the old edge vendor`);
 }
 
+// App badges: "coming soon" text only, no store artwork or links, URL constants empty.
+{
+  const badges = readFileSync('src/components/AppBadges.astro', 'utf8');
+  for (const c of ['APP_STORE_URL', 'GOOGLE_PLAY_URL'])
+    if (!new RegExp(`${c}\\s*=\\s*''`).test(badges)) fail.push(`AppBadges.astro: ${c} is not empty`);
+  const home = existsSync('dist/index.html') ? readFileSync('dist/index.html', 'utf8') : '';
+  if (!home.includes('Coming soon to iOS and Android')) fail.push('dist/index.html: missing "Coming soon to iOS and Android"');
+  if (/apps\.apple\.com|play\.google\.com|Download on the App Store|Get it on Google Play/i.test(home))
+    fail.push('dist/index.html: store badge artwork or link is back');
+}
+
 for (const page of ['privacy', 'terms']) {
   const srcPath = `src/pages/${page}.astro`;
   const distPath = `dist/${page}/index.html`;
@@ -50,10 +61,11 @@ for (const page of ['privacy', 'terms']) {
   const html = existsSync(distPath) ? readFileSync(distPath, 'utf8') : '';
   if (src.includes('May 17, 2025') || html.includes('May 17, 2025'))
     fail.push(`${srcPath}: still contains "May 17, 2025"`);
-  const hasNonEmptyVar = /const\s+lastUpdated\s*=\s*['"][^'"]+['"]/.test(src);
-  if (!hasNonEmptyVar) fail.push(`${srcPath}: missing non-empty lastUpdated constant`);
-  if (!/Last updated:\s*[^<\s][^<]*/.test(html))
-    fail.push(`${distPath}: missing rendered "Last updated" value`);
+  const LAST_UPDATED = 'November 27, 2026';
+  if (!/const\s+lastUpdated\s*=\s*['"]November 27, 2026['"]/.test(src))
+    fail.push(`${srcPath}: lastUpdated is not '${LAST_UPDATED}'`);
+  if (!html.includes(`Last updated: ${LAST_UPDATED}`))
+    fail.push(`${distPath}: rendered "Last updated" is not ${LAST_UPDATED}`);
 }
 
 const privacySrc = readFileSync('src/pages/privacy.astro', 'utf8');
