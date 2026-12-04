@@ -6,6 +6,19 @@ const fail = [];
 for (const f of ['favicon.ico', 'favicon.png', 'og-image.png', 'sitemap-index.xml'])
   if (!existsSync(`dist/${f}`)) fail.push(`dist/${f} missing`);
 
+// PNG width/height live in the IHDR chunk at bytes 16-23.
+const pngSize = (f) => { const b = readFileSync(f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+for (const [f, w, h] of [['og-image.png', 1200, 630], ['favicon.png', 32, 32]]) {
+  if (!existsSync(`dist/${f}`)) continue;
+  const [gw, gh] = pngSize(`dist/${f}`);
+  if (gw !== w || gh !== h) fail.push(`dist/${f} is ${gw}x${gh}, expected ${w}x${h}`);
+}
+// favicon.ico header: bytes 6 and 7 are width and height (0 means 256).
+if (existsSync('dist/favicon.ico')) {
+  const ico = readFileSync('dist/favicon.ico');
+  if (ico[6] !== 32 || ico[7] !== 32) fail.push(`dist/favicon.ico is ${ico[6]}x${ico[7]}, expected 32x32`);
+}
+
 const index = existsSync('dist/sitemap-index.xml') ? readFileSync('dist/sitemap-index.xml', 'utf8') : '';
 const child = existsSync('dist/sitemap-0.xml') ? readFileSync('dist/sitemap-0.xml', 'utf8') : '';
 if (!index.includes('sitemap-0.xml')) fail.push('sitemap-index.xml does not list sitemap-0.xml');
