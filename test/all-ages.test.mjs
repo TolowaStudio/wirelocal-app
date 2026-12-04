@@ -12,6 +12,9 @@ const underThirteen = /\b(kids?|child(ren)?|toddlers?|preschool\w*|all[ -]ages|a
 test('/ has the audience cards and the speak mode button', () => {
   for (const title of ['Teens 13+', 'Families', 'Adults']) assert.ok(section.includes(title), title);
   assert.match(section, /<button[^>]*type="button"[^>]*aria-pressed="false"/);
+  // No-JS visitors must never see a dead control: the button ships hidden and the script reveals it.
+  const toggle = section.match(/<button[^>]*data-speak-toggle[^>]*>/)?.[0] ?? '';
+  assert.match(toggle, /\shidden(\s|=|>)/, 'speak mode button is not hidden in the static build');
 });
 
 test('every sample ships in both tones, brainrot hidden by default', () => {
