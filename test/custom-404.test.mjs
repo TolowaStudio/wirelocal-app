@@ -29,13 +29,6 @@ test('branded 404 fixture passes the shared predicate', () => {
   assert.equal(isVacuousLegacy404Response(branded), true);
 });
 
-test('status-only 404 check would still accept stock nginx (regression guard)', () => {
-  const stock = loadFixture('stock-nginx-404.http');
-  const firstLine = stock.split(/\r?\n/, 1)[0] ?? '';
-  assert.match(firstLine, /\b404\b/);
-  assert.equal(isBranded404Response(stock), false);
-});
-
 test('check-custom-404-response.mjs exits non-zero on stock nginx fixture', () => {
   const stock = loadFixture('stock-nginx-404.http');
   assert.throws(
@@ -49,13 +42,14 @@ test('check-custom-404-response.mjs exits zero on branded fixture', () => {
   execFileSync('node', ['scripts/check-custom-404-response.mjs'], { input: branded, cwd: rootDir });
 });
 
-test('built dist/404.html contains the branded marker when present', () => {
+test('built dist/404.html contains the branded marker when present', (t) => {
   const built = path.join(rootDir, 'dist/404.html');
   if (!fs.existsSync(built)) {
+    t.skip('dist not built (run npm run build first)');
     return;
   }
   const html = fs.readFileSync(built, 'utf8');
-  assert.match(html, new RegExp(BRANDED_404_MARKER.replace('.', '\\.')));
+  assert.ok(html.includes(BRANDED_404_MARKER));
 });
 
 test('check-serving.sh pipes /nope through check-custom-404-response.mjs', () => {
