@@ -55,8 +55,25 @@ jobs:
             if [ "$got" != "$2" ]; then fail=1; fi
           }
           check / 200
+          check /privacy 200
+          check /terms 200
           check /privacy/ 200
+          check /terms/ 200
           check /nope 404
+          body=$(curl -sS http://localhost:8080/nope)
+          if printf '%s' "$body" | grep -q 'nginx/'; then
+            echo '/nope returned default nginx 404 body'
+            fail=1
+          fi
+          if ! printf '%s' "$body" | grep -q 'not on the wire'; then
+            echo '/nope missing custom 404 copy'
+            fail=1
+          fi
+          loc=$(curl -sS -o /dev/null -w '%{redirect_url}' http://localhost:8080/privacy)
+          if printf '%s' "$loc" | grep -q ':8080'; then
+            echo "/privacy redirect still includes :8080 ($loc)"
+            fail=1
+          fi
           exit "$fail"
 
       - name: Container logs

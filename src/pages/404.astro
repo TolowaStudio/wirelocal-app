@@ -1,0 +1,106 @@
+---
+import Base from '../layouts/Base.astro';
+import Footer from '../components/Footer.astro';
+---
+
+<Base
+  title="Page not found — Wire Local"
+  description="The page you requested does not exist on wirelocal.app."
+>
+  <main class="legal-page">
+    <div class="legal-inner">
+      <nav class="legal-breadcrumb">
+        <a href="/">wirelocal.app</a>
+        <span aria-hidden="true">/</span>
+        <span>Not found</span>
+      </nav>
+
+      <header class="legal-header">
+        <p class="eyebrow">404</p>
+        <h1>This page is not on the wire.</h1>
+        <p class="meta">The URL may be misspelled, or the page may have moved.</p>
+      </header>
+
+      <div class="legal-body">
+        <p>
+          <a href="/">Return to the homepage</a> or read our
+          <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>.
+        </p>
+      </div>
+    </div>
+  </main>
+  <Footer />
+</Base>
+
+<style>
+  .legal-page {
+    padding: 48px var(--sw-s-4) 80px;
+    min-height: 60vh;
+  }
+
+  .legal-inner {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .legal-breadcrumb {
+    font-size: var(--sw-fs-13);
+    color: var(--sw-ink-faint);
+    margin-bottom: var(--sw-s-8);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .legal-breadcrumb a {
+    color: var(--sw-ink-muted);
+  }
+
+  .legal-breadcrumb a:hover {
+    color: var(--sw-ink);
+  }
+
+  .legal-header {
+    margin-bottom: var(--sw-s-8);
+  }
+
+  .eyebrow {
+    font-family: var(--sw-font-mono);
+    font-size: var(--sw-fs-11);
+    font-weight: 500;
+    letter-spacing: var(--sw-track-wide);
+    text-transform: uppercase;
+    color: var(--sw-ink-faint);
+    margin-bottom: var(--sw-s-4);
+  }
+
+  .legal-header h1 {
+    font-size: clamp(28px, 5vw, 40px);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    margin-bottom: var(--sw-s-4);
+  }
+
+  .meta {
+    font-size: var(--sw-fs-15);
+    color: var(--sw-ink-muted);
+  }
+
+  .legal-body {
+    font-size: var(--sw-fs-15);
+    line-height: 1.65;
+    color: var(--sw-ink-muted);
+  }
+
+  .legal-body a {
+    color: var(--sw-accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .legal-body a:hover {
+    color: var(--sw-ink);
+  }
+</style>

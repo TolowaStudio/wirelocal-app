@@ -1,4 +1,10 @@
 ---
+export interface Props {
+  id?: string;
+}
+
+const { id } = Astro.props;
+
 const cities = [
   {
     name: 'Spokane',
@@ -31,7 +37,7 @@ const cities = [
 ] as const;
 ---
 
-<section class="cities">
+<section class="cities" id={id}>
   <div class="cities-inner">
     <p class="section-eyebrow">WHERE WE'RE LIVE</p>
     <h2 class="section-heading">One app, every city.</h2>

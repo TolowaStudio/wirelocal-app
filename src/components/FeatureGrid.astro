@@ -1,4 +1,10 @@
 ---
+export interface Props {
+  id?: string;
+}
+
+const { id } = Astro.props;
+
 const features = [
   {
     icon: 'feed',
@@ -33,7 +39,7 @@ const features = [
 ] as const;
 ---
 
-<section class="features">
+<section class="features" id={id}>
   <div class="features-inner">
     <p class="section-eyebrow">WHAT WIRE LOCAL DOES</p>
     <h2 class="section-heading">Everything happening,<br />right now.</h2>
