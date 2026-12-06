@@ -67,7 +67,7 @@ jobs:
           check /privacy/ 200
           check /terms/ 200
           check /nope 404
-          body=$(curl -fsS "${base}/nope")
+          body=$(curl -sS "${base}/nope")
           if printf '%s' "$body" | grep -q 'nginx/'; then
             echo '/nope returned default nginx 404 body'
             fail=1
