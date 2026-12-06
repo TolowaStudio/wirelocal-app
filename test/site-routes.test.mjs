@@ -29,6 +29,14 @@ test('static build includes a branded 404 page', () => {
   assert.match(footer, /href="\/terms"/);
 });
 
+test('legal source pages include required headings', () => {
+  const privacy = fs.readFileSync(path.join(rootDir, 'src/pages/privacy.astro'), 'utf8');
+  const terms = fs.readFileSync(path.join(rootDir, 'src/pages/terms.astro'), 'utf8');
+
+  assert.match(privacy, /<h1>Privacy Policy<\/h1>/);
+  assert.match(terms, /<h1>Terms of Service<\/h1>/);
+});
+
 test('homepage sections expose footer anchor targets', () => {
   const index = fs.readFileSync(path.join(rootDir, 'src/pages/index.astro'), 'utf8');
   const featureGrid = fs.readFileSync(path.join(rootDir, 'src/components/FeatureGrid.astro'), 'utf8');
