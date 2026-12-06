@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node --test test/custom-404.test.mjs
+test -f dist/404.html || { echo "FAIL dist/404.html missing"; exit 1; }
 grep -q 'id="cities"' dist/index.html && grep -q 'id="features"' dist/index.html
 # Footer anchors must be root-relative so they work from /privacy and /terms.
 for f in dist/privacy/index.html dist/terms/index.html; do
@@ -19,9 +20,9 @@ for i in $(seq 20); do curl -s -o /dev/null localhost:18080/ && { up=1; break; }
 fail=0
 for p in /privacy /privacy/ /terms /terms/; do
   h=$(curl -si "localhost:18080$p")
-  echo "$h" | head -1 | grep -q 200 && ! echo "$h" | grep -qi '^location:' || { echo "FAIL $p"; fail=1; }
+  printf '%s\n' "$h" | sed -n 1p | grep -q 200 && ! echo "$h" | grep -qi '^location:' || { echo "FAIL $p"; fail=1; }
 done
 h=$(curl -si localhost:18080/nope)
-# Match copy from src/pages/404.astro only; nginx's stock 404 is "404 Not Found" with no home link.
-echo "$h" | head -1 | grep -q 404 && echo "$h" | grep -q 'Back to wirelocal.app' || { echo "FAIL /nope custom 404"; fail=1; }
+# Match text only the custom page has; nginx's built-in 404 also says "Not Found".
+printf '%s\n' "$h" | sed -n 1p | grep -q 404 && printf '%s\n' "$h" | grep -q 'Back to wirelocal.app' || { echo "FAIL /nope custom 404"; fail=1; }
 exit $fail
