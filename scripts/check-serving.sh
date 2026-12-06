@@ -2,6 +2,7 @@
 # Serves dist/ with the repo's nginx.conf and checks routes. Needs docker and a built dist/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+node --test test/custom-404.test.mjs
 grep -q 'id="cities"' dist/index.html && grep -q 'id="features"' dist/index.html
 # Footer anchors must be root-relative so they work from /privacy and /terms.
 for f in dist/privacy/index.html dist/terms/index.html; do
@@ -21,5 +22,6 @@ for p in /privacy /privacy/ /terms /terms/; do
   echo "$h" | head -1 | grep -q 200 && ! echo "$h" | grep -qi '^location:' || { echo "FAIL $p"; fail=1; }
 done
 h=$(curl -si localhost:18080/nope)
-echo "$h" | head -1 | grep -q 404 && echo "$h" | grep -qi 'not found' || { echo "FAIL /nope"; fail=1; }
+# Match copy from src/pages/404.astro only; nginx's stock 404 is "404 Not Found" with no home link.
+echo "$h" | head -1 | grep -q 404 && echo "$h" | grep -q 'Back to wirelocal.app' || { echo "FAIL /nope custom 404"; fail=1; }
 exit $fail
