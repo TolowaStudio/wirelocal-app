@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 node --test test/custom-404.test.mjs
 test -f dist/404.html || { echo "FAIL dist/404.html missing"; exit 1; }
+grep -q 'Back to wirelocal.app' dist/404.html || { echo "FAIL dist/404.html missing branded link"; exit 1; }
 grep -q 'id="cities"' dist/index.html && grep -q 'id="features"' dist/index.html
 # Footer anchors must be root-relative so they work from /privacy and /terms.
 for f in dist/privacy/index.html dist/terms/index.html; do
@@ -23,6 +24,5 @@ for p in /privacy /privacy/ /terms /terms/; do
   printf '%s\n' "$h" | sed -n 1p | grep -q 200 && ! echo "$h" | grep -qi '^location:' || { echo "FAIL $p"; fail=1; }
 done
 h=$(curl -si localhost:18080/nope)
-# Match text only the custom page has; nginx's built-in 404 also says "Not Found".
-printf '%s\n' "$h" | sed -n 1p | grep -q 404 && printf '%s\n' "$h" | grep -q 'Back to wirelocal.app' || { echo "FAIL /nope custom 404"; fail=1; }
+printf '%s\n' "$h" | node scripts/check-custom-404-response.mjs || { echo "FAIL /nope custom 404"; fail=1; }
 exit $fail
