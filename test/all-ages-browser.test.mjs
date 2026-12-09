@@ -221,6 +221,7 @@ async function launchBrowser() {
       '--remote-debugging-port=0',
       '--no-sandbox',
       '--disable-gpu',
+      '--hide-scrollbars',
       '--no-proxy-server',
       '--no-first-run',
       '--no-default-browser-check',
@@ -267,12 +268,12 @@ async function launchBrowser() {
 
   return {
     cdp,
-    async goto(url, { width = 1280, height = 900, reducedMotion = 'no-preference' } = {}) {
+    async goto(url, { width = 1280, height = 900, mobile = false, reducedMotion = 'no-preference' } = {}) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {
         width,
         height,
         deviceScaleFactor: 1,
-        mobile: false,
+        mobile,
       });
       await cdp.send('Emulation.setEmulatedMedia', {
         features: [{ name: 'prefers-reduced-motion', value: reducedMotion }],
@@ -388,7 +389,7 @@ test('keyboard: Enter and Space on Speak mode button flip aria-pressed and visib
 });
 
 test('360px viewport: no horizontal overflow in Standard or Brainrot mode', async () => {
-  await browser.goto(baseUrl, { width: 360, height: 900 });
+  await browser.goto(baseUrl, { width: 360, height: 900, mobile: true });
 
   const measure = () =>
     browser.cdp.evalJs(`(() => {
