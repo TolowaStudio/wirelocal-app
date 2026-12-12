@@ -31,7 +31,8 @@ jobs:
 
       - run: npm ci
 
-      - name: Assert deploy workflow and no legacy edge-vendor traces
+      # Includes the city layout checks, which need the Chrome on the runner image.
+      - name: Run tests (deploy workflow, city data, layout in Chrome)
         run: npm test
 
       - run: npm run build
