@@ -41,23 +41,66 @@ jobs:
         run: docker build -t wl:ci .
 
       - name: Run the container
-        run: docker run -d --name wl -p 8080:8080 wl:ci
+        run: |
+          docker rm -f wl 2>/dev/null || true
+          docker run -d --name wl -p 8080:8080 wl:ci
 
       - name: Check the nginx config
         run: docker exec wl nginx -t
 
       - name: Smoke-test the routes
         run: |
-          curl -sS -o /dev/null --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8080/
+          set -uo pipefail
           fail=0
+          base=http://localhost:8080
+          curl -fsS -o /dev/null --retry 12 --retry-delay 2 --retry-connrefused --retry-all-errors "${base}/" || fail=1
           check() {
-            got=$(curl -sS -o /dev/null -w '%{http_code}' "http://localhost:8080$1") || got="no response"
+            got=$(curl -sS -o /dev/null -w '%{http_code}' "${base}$1" 2>/dev/null) || got="000"
             echo "$1 -> $got (expected $2)"
-            if [ "$got" != "$2" ]; then fail=1; fi
+            case "$got" in
+              "$2") ;;
+              *) fail=1 ;;
+            esac
           }
           check / 200
+          check /privacy 200
+          check /terms 200
           check /privacy/ 200
+          check /terms/ 200
           check /nope 404
+          body=$(curl -sS "${base}/nope") || body=""
+          if grep -q 'nginx/' <<<"$body"; then
+            echo '/nope returned default nginx 404 body'
+            fail=1
+          fi
+          if ! grep -q 'not on the wire' <<<"$body"; then
+            echo '/nope missing custom 404 copy'
+            fail=1
+          fi
+          privacy_body=$(curl -fsS "${base}/privacy") || privacy_body=""
+          if ! grep -q 'Privacy Policy' <<<"$privacy_body"; then
+            echo '/privacy missing Privacy Policy heading'
+            fail=1
+          fi
+          terms_body=$(curl -fsS "${base}/terms") || terms_body=""
+          if ! grep -q 'Terms of Service' <<<"$terms_body"; then
+            echo '/terms missing Terms of Service heading'
+            fail=1
+          fi
+          home_body=$(curl -fsS "${base}/") || home_body=""
+          if ! grep -q 'id="features"' <<<"$home_body"; then
+            echo '/ missing id="features" for footer anchor'
+            fail=1
+          fi
+          if ! grep -q 'id="cities"' <<<"$home_body"; then
+            echo '/ missing id="cities" for footer anchor'
+            fail=1
+          fi
+          loc=$(curl -sS -o /dev/null -w '%{redirect_url}' "${base}/privacy")
+          if grep -q ':8080' <<<"$loc"; then
+            echo "/privacy redirect still includes :8080 ($loc)"
+            fail=1
+          fi
           exit "$fail"
 
       - name: Container logs
