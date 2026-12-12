@@ -1,0 +1,11 @@
+HTTP/1.1 404 Not Found
+Content-Type: text/html
+
+<!DOCTYPE html>
+<html>
+<body>
+<h1>This page is not on the wire.</h1>
+<p>The page you requested does not exist on wirelocal.app.</p>
+<a href="/">wirelocal.app</a>
+</body>
+</html>
