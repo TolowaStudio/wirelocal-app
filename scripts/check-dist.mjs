@@ -40,8 +40,17 @@ const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirect
 for (const f of walk('src')) {
   const t = readFileSync(f, 'utf8');
   if (/href="#"/.test(t)) fail.push(`${f}: href="#"`);
-  if (new RegExp('cloud' + 'flare', 'i').test(t)) fail.push(`${f}: mentions the old edge vendor`);
 }
+// Rejected vendor: scan everything that ships (source, public/, built dist/, server and deploy config), text files only.
+const TEXT = /\.(html?|xml|txt|css|m?js|json|svg|astro|md|conf|ya?ml|webmanifest|sh)$/i;
+const vendor = new RegExp('cloud' + 'flare', 'i');
+const shipped = [
+  ...walk('src'), ...walk('public'), ...walk('dist'),
+  ...['nginx.conf', 'Dockerfile', 'astro.config.mjs', 'package.json'].filter(existsSync),
+  ...(existsSync('.github') ? walk('.github') : []),
+].filter((f) => TEXT.test(f) || /(^|\/)(Dockerfile)$/.test(f));
+for (const f of shipped)
+  if (vendor.test(readFileSync(f, 'utf8'))) fail.push(`${f}: mentions the old edge vendor`);
 
 // App badges: "coming soon" text only, no store artwork or links, URL constants empty.
 {
