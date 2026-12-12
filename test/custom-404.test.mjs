@@ -29,6 +29,15 @@ test('branded 404 fixture passes the shared predicate', () => {
   assert.equal(isVacuousLegacy404Response(branded), true);
 });
 
+test('curl -si style responses ignore nginx in headers when the body is branded', () => {
+  const branded = loadFixture('branded-404.http');
+  const withServerHeader = branded.replace(
+    'HTTP/1.1 404 Not Found',
+    'HTTP/1.1 404 Not Found\r\nServer: nginx/1.27.0',
+  );
+  assert.equal(isBranded404Response(withServerHeader), true);
+});
+
 test('check-custom-404-response.mjs exits non-zero on stock nginx fixture', () => {
   const stock = loadFixture('stock-nginx-404.http');
   assert.throws(
