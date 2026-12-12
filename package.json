@@ -6,10 +6,15 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "node --test test/*.test.mjs",
-    "test:layout": "node test/layout-check.mjs"
+    "test": "astro build && node scripts/check-dist.mjs && node --test test/*.test.mjs",
+    "test:layout": "node test/layout-check.mjs",
+    "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
+    "@astrojs/sitemap": "3.6.0",
     "astro": "^4.16.0"
+  },
+  "devDependencies": {
+    "sharp": "^0.33.5"
   }
 }
