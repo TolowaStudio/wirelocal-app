@@ -68,15 +68,11 @@ jobs:
           check /privacy/ 200
           check /terms/ 200
           check /nope 404
-          body=$(curl -sS "${base}/nope") || body=""
-          if grep -q 'nginx/' <<<"$body"; then
-            echo '/nope returned default nginx 404 body'
+          h=$(curl -si "${base}/nope") || h=""
+          printf '%s\n' "$h" | node scripts/check-custom-404-response.mjs || {
+            echo 'FAIL /nope custom 404 (want branded page, not stock nginx)'
             fail=1
-          fi
-          if ! grep -q 'not on the wire' <<<"$body"; then
-            echo '/nope missing custom 404 copy'
-            fail=1
-          fi
+          }
           privacy_body=$(curl -fsS "${base}/privacy") || privacy_body=""
           if ! grep -q 'Privacy Policy' <<<"$privacy_body"; then
             echo '/privacy missing Privacy Policy heading'
