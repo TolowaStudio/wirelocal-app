@@ -211,6 +211,19 @@ class CdpClient {
   }
 }
 
+async function removeUserDataDir(dir) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      return;
+    } catch (err) {
+      const retryable = err && (err.code === 'ENOTEMPTY' || err.code === 'EBUSY' || err.code === 'EPERM');
+      if (!retryable || attempt >= 5) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+    }
+  }
+}
+
 async function launchBrowser() {
   const chrome = findChrome();
   const userDataDir = mkdtempSync(path.join(tmpdir(), 'wirelocal-chrome-'));
@@ -295,7 +308,7 @@ async function launchBrowser() {
           resolve();
         });
       });
-      rmSync(userDataDir, { recursive: true, force: true });
+      await removeUserDataDir(userDataDir);
     },
   };
 }
