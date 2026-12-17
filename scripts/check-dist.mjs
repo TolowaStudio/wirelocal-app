@@ -36,19 +36,20 @@ else {
     fail.push('dist/index.html: missing favicon.png link in head');
 }
 
-const walk = (d) => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
+const walk = (d) => !existsSync(d) ? [] : readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : [join(d, n)]));
 for (const f of walk('src')) {
   const t = readFileSync(f, 'utf8');
   if (/href="#"/.test(t)) fail.push(`${f}: href="#"`);
 }
-// Rejected vendor: scan everything that ships (source, public/, built dist/, server and deploy config), text files only.
-const TEXT = /\.(html?|xml|txt|css|m?js|json|svg|astro|md|conf|ya?ml|webmanifest|sh)$/i;
+// Rejected vendor: scan every file that ships (source, public/, built dist/, server and deploy config).
+// Everything is read except known binary formats, so no text extension (.ts, .tsx, .mdx, .cjs...) can slip past.
+const BINARY = /\.(png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|eot|pdf|zip|gz|mp[34]|webm|mov)$/i;
 const vendor = new RegExp('cloud' + 'flare', 'i');
 const shipped = [
   ...walk('src'), ...walk('public'), ...walk('dist'),
   ...['nginx.conf', 'Dockerfile', 'astro.config.mjs', 'package.json'].filter(existsSync),
-  ...(existsSync('.github') ? walk('.github') : []),
-].filter((f) => TEXT.test(f) || /(^|\/)(Dockerfile)$/.test(f));
+  ...walk('.github'),
+].filter((f) => !BINARY.test(f));
 for (const f of shipped)
   if (vendor.test(readFileSync(f, 'utf8'))) fail.push(`${f}: mentions the old edge vendor`);
 
@@ -75,6 +76,15 @@ for (const page of ['privacy', 'terms']) {
     fail.push(`${srcPath}: lastUpdated is not '${LAST_UPDATED}'`);
   if (!html.includes(`Last updated: ${LAST_UPDATED}`))
     fail.push(`${distPath}: rendered "Last updated" is not ${LAST_UPDATED}`);
+}
+
+// Legal body copy must be real, not empty or a placeholder.
+for (const [page, heading, minLen] of [['privacy', /<h2[^>]*>/, 2000], ['terms', /<h2[^>]*>/, 1500]]) {
+  const html = existsSync(`dist/${page}/index.html`) ? readFileSync(`dist/${page}/index.html`, 'utf8') : '';
+  const main = (html.match(/<main[\s\S]*<\/main>/i) ?? [html])[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  if (main.length < minLen) fail.push(`dist/${page}/index.html: body copy is only ${main.length} chars, expected >= ${minLen}`);
+  if (!heading.test(html)) fail.push(`dist/${page}/index.html: no section headings`);
+  if (/lorem ipsum|placeholder|\bTODO\b|\bTBD\b/i.test(main)) fail.push(`dist/${page}/index.html: placeholder text in body`);
 }
 
 const privacySrc = readFileSync('src/pages/privacy.astro', 'utf8');
