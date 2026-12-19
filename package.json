@@ -6,7 +6,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "astro build && node scripts/check-dist.mjs && node --test test/*.test.mjs",
+    "test": "astro build && node scripts/check-dist.mjs && node scripts/check-dist-public-vendor-probe.mjs && node --test test/*.test.mjs",
     "test:browser": "node --test test/all-ages-browser.test.mjs",
     "icons": "node scripts/make-icons.mjs"
   },
