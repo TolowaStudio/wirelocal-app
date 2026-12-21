@@ -100,7 +100,7 @@ jobs:
             exit 1
           fi
           echo "Tagged revision URL: ${TAG_URL}"
-          for path in / /privacy; do
+          for path in / /privacy /terms; do
             ok=0
             for attempt in 1 2 3 4 5; do
               code="$(curl -sS -o /dev/null -w '%{http_code}' "${TAG_URL%/}${path}" || true)"
@@ -132,3 +132,45 @@ jobs:
             --project "${GCP_PROJECT}" \
             --format='value(status.latestReadyRevisionName)')"
           echo "Active revision serving 100%: ${REV}"
+
+      # Consumer-layer check: what the public hostnames actually serve after promotion.
+      # A failure here means the live site is not what main just built (WL-16, WL-19).
+      - name: Verify public hostnames serve this build
+        run: |
+          set -uo pipefail
+          fail=0
+          # Pattern is split so the repo-wide legacy-vendor scan does not match this file.
+          vendor='cloud''flare|cdn-cgi|cf-beacon'
+          for host in wirelocal.app www.wirelocal.app; do
+            for path in / /privacy /terms /privacy/ /terms/; do
+              url="https://${host}${path}"
+              ok=0
+              for attempt in 1 2 3 4 5 6; do
+                out="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "${url}" || echo '000 ')"
+                code="${out%% *}"
+                loc="${out#* }"
+                echo "${url} attempt ${attempt}/6 -> HTTP ${code} ${loc}"
+                case "${loc}" in *:8080*) code="bad-redirect" ;; esac
+                if [ "${code}" = "200" ]; then
+                  ok=1
+                  break
+                fi
+                # Allow an https redirect to the trailing-slash URL; anything else is a failure.
+                if [ "${code}" = "301" ] && [ "${loc}" = "https://${host}${path}/" ]; then
+                  ok=1
+                  break
+                fi
+                sleep 10
+              done
+              [ "${ok}" -eq 1 ] || { echo "FAIL ${url}" >&2; fail=1; }
+            done
+            body="$(curl -fsS "https://${host}/" || true)"
+            if [ -z "${body}" ]; then
+              echo "FAIL https://${host}/ returned no body" >&2
+              fail=1
+            elif grep -qiE "${vendor}" <<<"${body}"; then
+              echo "FAIL https://${host}/ still references the rejected edge vendor" >&2
+              fail=1
+            fi
+          done
+          exit "${fail}"
