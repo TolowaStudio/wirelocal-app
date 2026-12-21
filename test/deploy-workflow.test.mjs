@@ -63,10 +63,19 @@ test('deploy.yml configures keyless Cloud Run deploy on main and workflow_dispat
   assert.match(yml, /--allow-unauthenticated/);
   assert.match(yml, /--no-traffic/);
   assert.match(yml, /--tag "\$\{TAG\}"/);
-  assert.match(yml, /for path in \/ \/privacy;/);
+  assert.match(yml, /for path in \/ \/privacy \/terms;/);
   assert.match(yml, /for attempt in 1 2 3 4 5;/);
   assert.match(yml, /"\$\{code\}" = "200"/);
   assert.match(yml, /gcloud run services update-traffic "\$\{SERVICE_NAME\}"[\s\S]*--to-latest/);
+
+  // After promotion, the public hostnames must serve the build (WL-16 / WL-19 consumer-layer check).
+  const promoteAt = yml.indexOf('Promote tagged revision to 100% traffic');
+  const verifyAt = yml.indexOf('Verify public hostnames serve this build');
+  assert.ok(promoteAt > 0 && verifyAt > promoteAt, 'public-host verification must run after promotion');
+  const verify = yml.slice(verifyAt);
+  assert.match(verify, /for host in wirelocal\.app www\.wirelocal\.app;/);
+  assert.match(verify, /for path in \/ \/privacy \/terms \/privacy\/ \/terms\/;/);
+  assert.match(verify, /\*:8080\*/);
 });
 
 test('.dockerignore and repo contain no legacy edge-vendor traces', () => {
