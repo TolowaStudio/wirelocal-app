@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -63,10 +64,104 @@ test('deploy.yml configures keyless Cloud Run deploy on main and workflow_dispat
   assert.match(yml, /--allow-unauthenticated/);
   assert.match(yml, /--no-traffic/);
   assert.match(yml, /--tag "\$\{TAG\}"/);
-  assert.match(yml, /for path in \/ \/privacy;/);
+  assert.match(yml, /for path in \/ \/privacy \/terms;/);
   assert.match(yml, /for attempt in 1 2 3 4 5;/);
   assert.match(yml, /"\$\{code\}" = "200"/);
   assert.match(yml, /gcloud run services update-traffic "\$\{SERVICE_NAME\}"[\s\S]*--to-latest/);
+
+  // After promotion, the public hostnames must serve the build (WL-16 / WL-19 consumer-layer check).
+  const promoteAt = yml.indexOf('Promote tagged revision to 100% traffic');
+  const verifyAt = yml.indexOf('Verify public hostnames serve this build');
+  assert.ok(promoteAt > 0 && verifyAt > promoteAt, 'public-host verification must run after promotion');
+  const verify = yml.slice(verifyAt);
+  assert.match(verify, /for host in wirelocal\.app www\.wirelocal\.app;/);
+  assert.match(verify, /for path in \/ \/privacy \/terms \/privacy\/ \/terms\/;/);
+  assert.match(verify, /\*:8080\*/);
+  assert.match(verify, /grep -qiE \$'\^server:.*Google Frontend/);
+
+  const mappingAt = yml.indexOf('Verify Cloud Run domain mappings are ready');
+  assert.ok(mappingAt > promoteAt, 'domain-mapping check must run after auth and promotion');
+  assert.match(yml, /install_components:\s*beta/);
+  const mapping = yml.slice(mappingAt, verifyAt);
+  assert.match(mapping, /for host in wirelocal\.app www\.wirelocal\.app;/);
+  assert.match(mapping, /gcloud beta run domain-mappings describe/);
+  assert.match(mapping, /\("Ready", "CertificateProvisioned"\)/);
+});
+
+// Runs a step's script the way Actions does, with stubbed network tools on PATH.
+function runStep(name, stubs) {
+  const yml = fs.readFileSync(path.join(rootDir, '.github/workflows/deploy.yml'), 'utf8');
+  const from = yml.indexOf(`- name: ${name}`);
+  assert.ok(from > 0, `missing step ${name}`);
+  const lines = yml.slice(yml.indexOf('run: |\n', from) + 'run: |\n'.length).split('\n');
+  const end = lines.findIndex((line) => line !== '' && !line.startsWith(' '.repeat(10)));
+  const script = lines.slice(0, end === -1 ? lines.length : end).map((line) => line.slice(10)).join('\n');
+
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-step-'));
+  try {
+    for (const [tool, body] of Object.entries({ sleep: 'exit 0', ...stubs })) {
+      fs.writeFileSync(path.join(bin, tool), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+    }
+    return spawnSync('bash', ['-e', '-c', script], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+        TMPDIR: bin,
+        GCP_REGION: 'us-west1',
+        GCP_PROJECT: 'tolowa-studio',
+      },
+    });
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true });
+  }
+}
+
+test('domain-mapping step passes only when both conditions are True', () => {
+  const step = 'Verify Cloud Run domain mappings are ready';
+  const mapping = (ready, cert) =>
+    `echo '${JSON.stringify({
+      status: {
+        conditions: [
+          { type: 'Ready', status: ready },
+          { type: 'CertificateProvisioned', status: cert },
+        ],
+      },
+    })}'`;
+
+  assert.equal(runStep(step, { gcloud: mapping('True', 'True') }).status, 0);
+  assert.equal(runStep(step, { gcloud: mapping('True', 'False') }).status, 1);
+  assert.equal(runStep(step, { gcloud: mapping('Unknown', 'True') }).status, 1);
+  assert.equal(runStep(step, { gcloud: 'echo PERMISSION_DENIED >&2; exit 1' }).status, 1);
+  // Only www is stuck: the apex passing must not hide it.
+  const wwwStuck = `case "$*" in *www.*) ${mapping('True', 'False')} ;; *) ${mapping('True', 'True')} ;; esac`;
+  assert.equal(runStep(step, { gcloud: wwwStuck }).status, 1);
+});
+
+test('public-host step requires server: Google Frontend on every response', () => {
+  const step = 'Verify public hostnames serve this build';
+  const curl = (server, redirect = '') => `
+headers=''
+while [ "$#" -gt 0 ]; do
+  [ "$1" = '-D' ] && headers="$2"
+  url="$1"
+  shift
+done
+if [ -z "$headers" ]; then echo '<html>Wire Local</html>'; exit 0; fi
+printf 'HTTP/2 200\\r\\nserver: ${server}\\r\\n\\r\\n' > "$headers"
+${redirect || "printf '200 '"}`;
+
+  const good = runStep(step, { curl: curl('Google Frontend') });
+  assert.equal(good.status, 0, good.stdout + good.stderr);
+
+  const wrongServer = runStep(step, { curl: curl('nginx') });
+  assert.equal(wrongServer.status, 1);
+  assert.match(wrongServer.stdout, /missing 'server: Google Frontend'/);
+
+  const port = runStep(step, {
+    curl: curl('Google Frontend', `printf '301 http://wirelocal.app:8080/x/'`),
+  });
+  assert.equal(port.status, 1);
 });
 
 test('.dockerignore and repo contain no legacy edge-vendor traces', () => {
