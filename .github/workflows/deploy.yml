@@ -38,6 +38,9 @@ jobs:
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
+        with:
+          # `gcloud beta run domain-mappings` is used by the mapping check below.
+          install_components: beta
 
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker "${{ env.GCP_REGION }}-docker.pkg.dev" --quiet
@@ -133,6 +136,37 @@ jobs:
             --format='value(status.latestReadyRevisionName)')"
           echo "Active revision serving 100%: ${REV}"
 
+      # Mapping health is checked directly: HTTPS responses alone can hide a stuck certificate (WL-16).
+      - name: Verify Cloud Run domain mappings are ready
+        run: |
+          set -uo pipefail
+          fail=0
+          for host in wirelocal.app www.wirelocal.app; do
+            ok=0
+            for attempt in 1 2 3; do
+              if json="$(gcloud beta run domain-mappings describe \
+                --domain "${host}" \
+                --region "${GCP_REGION}" \
+                --project "${GCP_PROJECT}" \
+                --format=json)" && python3 -c '
+          import json, sys
+          conditions = json.load(sys.stdin).get("status", {}).get("conditions") or []
+          status = {c.get("type"): c.get("status") for c in conditions}
+          wanted = ("Ready", "CertificateProvisioned")
+          print(sys.argv[1], " ".join(f"{t}={status.get(t)}" for t in wanted))
+          sys.exit(0 if all(status.get(t) == "True" for t in wanted) else 1)
+          ' "${host}" <<<"${json}"; then
+                ok=1
+                break
+              fi
+              if [ "${attempt}" -lt 3 ]; then
+                sleep 10
+              fi
+            done
+            [ "${ok}" -eq 1 ] || { echo "FAIL domain mapping ${host} is not Ready and CertificateProvisioned, or could not be read" >&2; fail=1; }
+          done
+          exit "${fail}"
+
       # Consumer-layer check: what the public hostnames actually serve after promotion.
       # A failure here means the live site is not what main just built (WL-16, WL-19).
       - name: Verify public hostnames serve this build
@@ -141,16 +175,23 @@ jobs:
           fail=0
           # Pattern is split so the repo-wide legacy-vendor scan does not match this file.
           vendor='cloud''flare|cdn-cgi|cf-beacon'
+          headers="$(mktemp)"
           for host in wirelocal.app www.wirelocal.app; do
             for path in / /privacy /terms /privacy/ /terms/; do
               url="https://${host}${path}"
               ok=0
               for attempt in 1 2 3 4 5 6; do
-                out="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "${url}" || echo '000 ')"
+                : > "${headers}"
+                out="$(curl -sS -D "${headers}" -o /dev/null -w '%{http_code} %{redirect_url}' "${url}" || echo '000 ')"
                 code="${out%% *}"
                 loc="${out#* }"
                 echo "${url} attempt ${attempt}/6 -> HTTP ${code} ${loc}"
                 case "${loc}" in *:8080*) code="bad-redirect" ;; esac
+                # Every response must come from Cloud Run's front end, not another host or stale DNS.
+                if ! grep -qiE $'^server:[ \t]*Google Frontend[ \t\r]*$' "${headers}"; then
+                  echo "${url} is missing 'server: Google Frontend'"
+                  code="bad-server"
+                fi
                 if [ "${code}" = "200" ]; then
                   ok=1
                   break
