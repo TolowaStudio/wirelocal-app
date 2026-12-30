@@ -30,7 +30,11 @@ while [ "$#" -gt 0 ]; do
   url="$1"
   shift
 done
-case "$url" in *tag.example*) printf '%s' "\${TAG_CODE:-200}"; exit 0 ;; esac
+case "$url" in *tag.example*)
+  echo "curl $url" >> "$CALL_LOG"
+  if [ "$url" = "https://tag.example\${FAIL_PATH:-}" ]; then printf 500; else printf 200; fi
+  exit 0 ;;
+esac
 if [ -z "$headers" ]; then echo '<html>Wire Local</html>'; exit 0; fi
 printf 'HTTP/2 200\\r\\nserver: ${server}\\r\\n\\r\\n' > "$headers"
 ${redirect}`;
@@ -77,7 +81,7 @@ esac`;
     }
     const result = spawnSync('bash', [path.join(repo, 'scripts/deploy.sh'), ...args], {
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, TMPDIR: tmp, ...env },
+      env: { ...process.env, CALL_LOG: log, PATH: `${bin}${path.delimiter}${process.env.PATH}`, TMPDIR: tmp, ...env },
     });
     const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
     return { ...result, calls };
@@ -122,10 +126,23 @@ test('--apply refuses a dirty or non-main tree before calling gcloud', () => {
   }
 });
 
-test('a failing tagged URL is never promoted', () => {
-  const run = deploy({ env: { TAG_CODE: '500' } });
-  assert.equal(run.status, 1);
-  assert.doesNotMatch(run.calls, /update-traffic/);
+test('/, /privacy and /terms are checked on the tagged URL before promotion', () => {
+  const run = deploy();
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  const promoted = run.calls.indexOf('update-traffic');
+  assert.notEqual(promoted, -1);
+  for (const route of ['/', '/privacy', '/terms']) {
+    const checked = run.calls.indexOf(`curl https://tag.example${route}\n`);
+    assert.ok(checked !== -1 && checked < promoted, `${route} not checked before promotion`);
+  }
+});
+
+test('a failure on any one tagged path is never promoted', () => {
+  for (const route of ['/', '/privacy', '/terms']) {
+    const run = deploy({ env: { FAIL_PATH: route } });
+    assert.equal(run.status, 1, route);
+    assert.doesNotMatch(run.calls, /update-traffic/, route);
+  }
 });
 
 test('post-promotion checks fail on a stuck mapping, wrong server or port redirect', () => {
