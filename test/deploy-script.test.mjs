@@ -30,8 +30,8 @@ while [ "$#" -gt 0 ]; do
   url="$1"
   shift
 done
+echo "curl $url" >> "$CALL_LOG"
 case "$url" in *tag.example*)
-  echo "curl $url" >> "$CALL_LOG"
   if [ "$url" = "https://tag.example\${FAIL_PATH:-}" ]; then printf 500; else printf 200; fi
   exit 0 ;;
 esac
@@ -67,6 +67,7 @@ function deploy({ args = ['--apply'], prepare, curl = host('Google Frontend'), w
     git('remote', 'add', 'origin', path.join(tmp, 'origin.git'));
     git('push', '-q', 'origin', 'main');
     prepare?.(repo, git);
+    const head = String(git('rev-parse', 'HEAD')).trim();
 
     const gcloud = `echo "$*" >> "${log}"
 case "$*" in
@@ -84,7 +85,7 @@ esac`;
       env: { ...process.env, CALL_LOG: log, PATH: `${bin}${path.delimiter}${process.env.PATH}`, TMPDIR: tmp, ...env },
     });
     const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
-    return { ...result, calls };
+    return { ...result, calls, head };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -100,8 +101,13 @@ test('dry run is the default and calls no gcloud', () => {
 test('--apply deploys with no traffic, then promotes the checked tag, with no access changes', () => {
   const run = deploy();
   assert.equal(run.status, 0, run.stdout + run.stderr);
-  assert.match(run.calls, /run deploy wirelocal-app --source \. .*--no-traffic --tag sha-\w{7} --update-labels commit-sha=\w{40}/);
-  assert.match(run.calls, /update-traffic wirelocal-app .*--to-tags sha-\w{7}=100/);
+  // The label is the checkout commit, and the promoted tag is the one deployed and checked.
+  const tag = `sha-${run.head.slice(0, 7)}`;
+  assert.match(
+    run.calls,
+    new RegExp(`run deploy wirelocal-app --source \\. .*--no-traffic --tag ${tag} --update-labels commit-sha=${run.head} `),
+  );
+  assert.match(run.calls, new RegExp(`update-traffic wirelocal-app .*--to-tags ${tag}=100 `));
   assert.doesNotMatch(run.calls, /iam|--service-account|unauthenticated/i);
 
   const script = fs.readFileSync(path.join(rootDir, 'scripts/deploy.sh'), 'utf8');
@@ -142,6 +148,19 @@ test('a failure on any one tagged path is never promoted', () => {
     const run = deploy({ env: { FAIL_PATH: route } });
     assert.equal(run.status, 1, route);
     assert.doesNotMatch(run.calls, /update-traffic/, route);
+  }
+});
+
+test('public hostname checks run after promotion', () => {
+  const run = deploy();
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  const promoted = run.calls.indexOf('update-traffic');
+  assert.notEqual(promoted, -1);
+  for (const host of ['wirelocal.app', 'www.wirelocal.app']) {
+    for (const route of ['/', '/privacy', '/terms', '/privacy/', '/terms/']) {
+      const checked = run.calls.indexOf(`curl https://${host}${route}\n`);
+      assert.ok(checked > promoted, `${host}${route} not checked after promotion`);
+    }
   }
 });
 
