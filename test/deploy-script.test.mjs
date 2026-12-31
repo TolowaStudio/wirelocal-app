@@ -72,7 +72,7 @@ function deploy({ args = ['--apply'], prepare, curl = host('Google Frontend'), w
     const gcloud = `echo "$*" >> "${log}"
 case "$*" in
   *"services describe"*) tag="sha-$(git rev-parse HEAD | cut -c1-7)"
-    echo '{"status":{"traffic":[{"tag":"'"$tag"'","url":"https://tag.example"}]}}' ;;
+    echo '{"status":{"traffic":[{"tag":"sha-0000000","url":"https://old.example"},{"tag":"'"$tag"'","url":"https://tag.example"}]}}' ;;
   *domain-mappings*www.*) echo '${www}' ;;
   *domain-mappings*) echo '${mapping('True', 'True')}' ;;
 esac`;
@@ -141,6 +141,8 @@ test('/, /privacy and /terms are checked on the tagged URL before promotion', ()
     const checked = run.calls.indexOf(`curl https://tag.example${route}\n`);
     assert.ok(checked !== -1 && checked < promoted, `${route} not checked before promotion`);
   }
+  // An older tag is listed first; its URL must never be the one checked.
+  assert.doesNotMatch(run.calls, /old\.example/);
 });
 
 test('a failure on any one tagged path is never promoted', () => {
